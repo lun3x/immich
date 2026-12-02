@@ -16,6 +16,7 @@ import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.drift.dart';
 import 'package:immich_mobile/infrastructure/repositories/raw_pair_backup_predicate.dart';
+import 'package:uuid/uuid.dart';
 
 class RemovalCandidatesResult {
   final List<LocalAsset> assets;
@@ -74,14 +75,14 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     }
     final old = previous.rawJpegPair;
     final changed = old?.pairKey != pair?.pairKey;
+    final rawChanged = old?.rawOriginal.key != pair?.rawOriginal.key;
     await (_db.localAssetEntity.update()..where((e) => e.id.equals(localId))).write(
       LocalAssetEntityCompanion(
         rawPairState: Value(pair == null ? RawPairDiscovery.absent : RawPairDiscovery.present),
         rawPair: Value(pair == null ? null : jsonEncode(pair.toMap())),
         checksum: changed ? const Value(null) : const Value.absent(),
-        rawChecksum: changed && old?.rawOriginal.key != pair?.rawOriginal.key
-            ? const Value(null)
-            : const Value.absent(),
+        rawChecksum: changed && rawChanged ? const Value(null) : const Value.absent(),
+        rawPairStack: rawChanged ? const Value(null) : const Value.absent(),
       ),
     );
     if (changed) {
@@ -220,6 +221,47 @@ class LocalAssetRepository extends DatabaseAccessor<Drift> with $LocalAssetRepos
     );
     return true;
   });
+
+  Future<RawPairStack> planRawPairStack(String localId, RawPairReceipt receipt) => _db.transaction(() async {
+    final query = _db.localAssetEntity.select()..where((row) => row.id.equals(localId));
+    final row = await query.getSingleOrNull();
+    if (row?.rawReceiptPairKey != receipt.pairKey || !await isRawPairScopeCurrent(receipt)) {
+      throw StateError('Stale pair receipt');
+    }
+    final encoded = row!.rawPairStack;
+    final previous = encoded == null ? null : RawPairStack.fromMap(jsonDecode(encoded) as Map<String, dynamic>);
+    if (previous != null &&
+        previous.serverEndpoint == receipt.serverEndpoint &&
+        previous.ownerId == receipt.ownerId &&
+        previous.rawId == receipt.rawId &&
+        (previous.confirmed || previous.primaryAssetId == receipt.jpegId)) {
+      return previous;
+    }
+    final plan = RawPairStack(
+      serverEndpoint: receipt.serverEndpoint,
+      ownerId: receipt.ownerId,
+      stackId: const Uuid().v4(),
+      rawId: receipt.rawId!,
+      primaryAssetId: receipt.jpegId!,
+    );
+    await (_db.localAssetEntity.update()..where((row) => row.id.equals(localId))).write(
+      LocalAssetEntityCompanion(rawPairStack: Value(jsonEncode(plan.toMap()))),
+    );
+    return plan;
+  });
+
+  Future<bool> completeRawPairStack(String localId, RawPairReceipt receipt, RawPairStack? managedStack) =>
+      _db.transaction(() async {
+        if (!await saveRawPairReceipt(localId, receipt)) {
+          return false;
+        }
+        await (_db.localAssetEntity.update()..where((row) => row.id.equals(localId))).write(
+          LocalAssetEntityCompanion(
+            rawPairStack: Value(managedStack == null ? null : jsonEncode(managedStack.toMap())),
+          ),
+        );
+        return true;
+      });
 
   Future<void> clearRawPairReceipt(String localId) async {
     await (_db.localAssetEntity.update()..where((e) => e.id.equals(localId))).write(

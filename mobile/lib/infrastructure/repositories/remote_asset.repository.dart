@@ -194,7 +194,7 @@ class RemoteAssetRepository extends DatabaseAccessor<Drift> with $RemoteAssetRep
   Future<void> stack(String userId, StackResponse stack) {
     return _db.transaction(() async {
       final stackIds = await _db.managers.stackEntity
-          .filter((row) => row.primaryAssetId.isIn(stack.assetIds))
+          .filter((row) => row.id.not.equals(stack.id) & row.primaryAssetId.isIn(stack.assetIds))
           .map((row) => row.id)
           .get();
 

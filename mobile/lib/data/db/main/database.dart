@@ -160,7 +160,7 @@ class Drift extends $Drift {
   }
 
   @override
-  int get schemaVersion => 37;
+  int get schemaVersion => 38;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -395,6 +395,9 @@ class Drift extends $Drift {
                 await m.addColumn(v37.localAssetEntity, v37.localAssetEntity.rawReceiptRawTaskId);
                 await m.addColumn(v37.localAssetEntity, v37.localAssetEntity.rawReceiptJpegTaskId);
                 await m.addColumn(v37.localAssetEntity, v37.localAssetEntity.rawPairCompleted);
+              },
+              from37To38: (m, v38) async {
+                await m.addColumn(v38.localAssetEntity, v38.localAssetEntity.rawPairStack);
               },
             ),
           );

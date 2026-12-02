@@ -64,6 +64,19 @@ describe(StackService.name, () => {
       expect(ctx.getMock(EventRepository).emit).not.toHaveBeenCalled();
     });
 
+    it('rejects a requested ID that belongs to a different stack', async () => {
+      const { sut, ctx, user, jpeg, raw, auth, rows } = await createPair();
+      const { asset: first } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: second } = await ctx.newAsset({ ownerId: user.id });
+      const { stack } = await ctx.newStack({ ownerId: user.id }, [first.id, second.id]);
+      const before = await rows();
+
+      await expect(
+        sut.create(auth, { assetIds: [jpeg.id, raw.id], allowMerge: false, requestedStackId: stack.id }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(await rows()).toEqual(before);
+    });
+
     it('does not merge an existing stack containing the JPEG', async () => {
       const { ctx, user, jpeg, create, rows } = await createPair();
       const { asset: other } = await ctx.newAsset({ ownerId: user.id });
@@ -178,6 +191,57 @@ describe(StackService.name, () => {
       const result = await sut.create(auth, { assetIds: [jpeg.id, raw.id] });
       const members = await ctx.database.selectFrom('asset').select('id').where('stackId', '=', result.id).execute();
       expect(members.map(({ id }) => id).sort()).toEqual([jpeg.id, raw.id, other.id].sort());
+    });
+  });
+
+  describe('append', () => {
+    it('keeps the stack ID and old members, promotes the edit, and accepts a retry', async () => {
+      const { sut, ctx, user, jpeg, raw, auth } = await createPair();
+      const requestedStackId = factory.uuid();
+      const pair = { assetIds: [jpeg.id, raw.id], allowMerge: false, requestedStackId };
+      const initial = await sut.create(auth, pair);
+      expect(initial.id).toBe(requestedStackId);
+      await expect(sut.create(auth, pair)).resolves.toEqual(initial);
+
+      const { asset: edit } = await ctx.newAsset({ ownerId: user.id });
+      const dto = { assetId: edit.id, expectedPrimaryAssetId: jpeg.id, expectedAssetIds: [jpeg.id, raw.id] };
+      const [result, retry] = await Promise.all([
+        sut.append(auth, requestedStackId, dto),
+        sut.append(auth, requestedStackId, dto),
+      ]);
+
+      expect(retry).toEqual(result);
+      expect(result.id).toBe(requestedStackId);
+      expect(result.primaryAssetId).toBe(edit.id);
+      expect(result.assets.map(({ id }) => id).sort()).toEqual([edit.id, jpeg.id, raw.id].sort());
+      expect(ctx.getMock(EventRepository).emit.mock.calls.map(([event]) => event)).toEqual([
+        'StackCreate',
+        'StackUpdate',
+      ]);
+    });
+
+    it.each(['cover changed', 'extra member', 'edit already stacked'])('preserves stacks when %s', async (change) => {
+      const { sut, ctx, user, jpeg, raw, auth, create, rows } = await createPair();
+      const { id } = await create();
+      const { asset: edit } = await ctx.newAsset({ ownerId: user.id });
+      const { asset: other } = await ctx.newAsset({ ownerId: user.id });
+      if (change === 'cover changed') {
+        await ctx.database.updateTable('stack').set({ primaryAssetId: raw.id }).where('id', '=', id).execute();
+      } else if (change === 'extra member') {
+        await ctx.database.updateTable('asset').set({ stackId: id }).where('id', '=', other.id).execute();
+      } else {
+        await ctx.newStack({ ownerId: user.id }, [other.id, edit.id]);
+      }
+      const before = await rows();
+
+      await expect(
+        sut.append(auth, id, {
+          assetId: edit.id,
+          expectedPrimaryAssetId: jpeg.id,
+          expectedAssetIds: [jpeg.id, raw.id],
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(await rows()).toEqual(before);
     });
   });
 

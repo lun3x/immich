@@ -44,7 +44,7 @@ void main() {
     );
     schema.rawDatabase.execute("INSERT INTO local_album_asset_entity (album_id, asset_id) VALUES ('camera', 'pair')");
     final db = Drift(schema.newConnection());
-    await SchemaVerifier(GeneratedHelper()).migrateAndValidate(db, 37);
+    await SchemaVerifier(GeneratedHelper()).migrateAndValidate(db, db.schemaVersion);
     final local = LocalAssetRepository(db);
     final remote = RemoteAssetRepository(db);
     final backup = BackupRepository(db);
@@ -97,7 +97,13 @@ void main() {
         'raw': (assetId: rawPresent ? 'raw-id' : null, isTrashed: false),
       };
     });
-    when(() => mocks.assetApi.api.stackWithoutMerging('jpeg-id', 'raw-id')).thenAnswer(
+    when(
+      () => mocks.assetApi.api.stack(
+        ['jpeg-id', 'raw-id'],
+        allowMerge: false,
+        requestedStackId: any(named: 'requestedStackId'),
+      ),
+    ).thenAnswer(
       (_) async => const StackResponse(id: 'pair-stack', primaryAssetId: 'jpeg-id', assetIds: ['jpeg-id', 'raw-id']),
     );
     when(
@@ -156,7 +162,13 @@ void main() {
     expect(successes, ['jpeg-id']);
     expect(await backup.getAllCounts('owner'), (total: 1, remainder: 0, processing: 0));
     expect((await local.getById('pair'))!.rawPairReceipt!.completed, isTrue);
-    verify(() => mocks.assetApi.api.stackWithoutMerging('jpeg-id', 'raw-id')).called(1);
+    verify(
+      () => mocks.assetApi.api.stack(
+        ['jpeg-id', 'raw-id'],
+        allowMerge: false,
+        requestedStackId: any(named: 'requestedStackId'),
+      ),
+    ).called(1);
     final stack = await db.select(db.stackEntity).getSingle();
     expect(stack.primaryAssetId, 'jpeg-id');
     for (final (id, hash) in [('separate-jpeg', jpegHash), ('separate-raw', rawHash)]) {
@@ -167,7 +179,9 @@ void main() {
       when(() => storage.getRawJpegPair(id)).thenAnswer((_) async => null);
       await transport().uploadSingleAsset((await local.getById(id))!, null, callbacks: callbacks);
     }
-    verifyNever(() => mocks.assetApi.api.stackWithoutMerging(any(), any()));
+    verifyNever(
+      () => mocks.assetApi.api.stack(any(), allowMerge: false, requestedStackId: any(named: 'requestedStackId')),
+    );
     expect(sentNames, ['IMG.RAF', 'IMG.RAF']);
   });
 }

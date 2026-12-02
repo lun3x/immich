@@ -30,6 +30,53 @@ class RawPairReceipt {
   int get hashCode => _identity.hashCode;
 }
 
+class RawPairStack {
+  final String serverEndpoint;
+  final String ownerId;
+  final String stackId;
+  final String rawId;
+  final String primaryAssetId;
+  final List<String> assetIds;
+
+  const RawPairStack({
+    required this.serverEndpoint,
+    required this.ownerId,
+    required this.stackId,
+    required this.rawId,
+    required this.primaryAssetId,
+    this.assetIds = const [],
+  });
+
+  factory RawPairStack.fromMap(Map<String, dynamic> value) => RawPairStack(
+    serverEndpoint: value['serverEndpoint'] as String,
+    ownerId: value['ownerId'] as String,
+    stackId: value['stackId'] as String,
+    rawId: value['rawId'] as String,
+    primaryAssetId: value['primaryAssetId'] as String,
+    assetIds: (value['assetIds'] as List<dynamic>).cast<String>(),
+  );
+
+  Map<String, dynamic> toMap() => {
+    'serverEndpoint': serverEndpoint,
+    'ownerId': ownerId,
+    'stackId': stackId,
+    'rawId': rawId,
+    'primaryAssetId': primaryAssetId,
+    'assetIds': assetIds,
+  };
+
+  bool get confirmed => assetIds.isNotEmpty;
+
+  RawPairStack withPrimary(String jpegId) => RawPairStack(
+    serverEndpoint: serverEndpoint,
+    ownerId: ownerId,
+    stackId: stackId,
+    rawId: rawId,
+    primaryAssetId: jpegId,
+    assetIds: {...assetIds, jpegId, rawId}.toList(),
+  );
+}
+
 class RawPairRemoteIds {
   final String? jpegId;
   final String? rawId;

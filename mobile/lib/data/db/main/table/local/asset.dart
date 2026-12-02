@@ -46,6 +46,7 @@ class LocalAssetEntity extends Table with DriftDefaultsMixin, AssetEntityMixin {
   IntColumn get rawPairState => intEnum<RawPairDiscovery>().withDefault(const Constant(0))();
   TextColumn get rawPair => text().nullable()();
   TextColumn get rawChecksum => text().nullable()();
+  TextColumn get rawPairStack => text().nullable()();
   TextColumn get rawReceiptServer => text().nullable()();
   TextColumn get rawReceiptUserId => text().nullable()();
   TextColumn get rawReceiptPairKey => text().nullable()();

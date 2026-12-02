@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
+
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset/raw_jpeg_pair.model.dart';
@@ -247,10 +249,29 @@ class AssetService {
           old?.rawId == rawId) {
         return;
       }
-      if (!await _localRepository.saveRawPairReceipt(asset.id, _rawPairReceipt(scope, current, ids))) {
+      final receipt = _rawPairReceipt(scope, current, ids);
+      if (!await _localRepository.saveRawPairReceipt(asset.id, receipt)) {
         throw StateError('Stale pair receipt');
       }
-      final stack = await _apiRepository.stackWithoutMerging(jpegId, rawId);
+      final plan = await _localRepository.planRawPairStack(asset.id, receipt);
+      await _assertRawPairCurrent(asset, scope);
+      final append = plan.confirmed && plan.primaryAssetId != jpegId;
+      final stack = append
+          ? await _apiRepository.appendStackAsset(
+              plan.stackId,
+              assetId: jpegId,
+              expectedPrimaryAssetId: plan.primaryAssetId,
+              expectedAssetIds: plan.assetIds,
+            )
+          : await _apiRepository.stack([jpegId, rawId], allowMerge: false, requestedStackId: plan.stackId);
+      final updatedPlan = plan.withPrimary(jpegId);
+      final matchesPlan =
+          stack.id == plan.stackId &&
+          stack.primaryAssetId == jpegId &&
+          setEquals(stack.assetIds.toSet(), updatedPlan.assetIds.toSet());
+      if (append && !matchesPlan) {
+        throw StateError('Edited photo stack changed during backup');
+      }
       current = await _assertRawPairCurrent(asset, scope);
       await _remoteRepository.upsertUploadedResource(
         remoteId: jpegId,
@@ -267,7 +288,11 @@ class AssetService {
         checksum: asset.rawChecksum!,
       );
       await _remoteRepository.stack(scope.ownerId, stack);
-      if (!await _localRepository.saveRawPairReceipt(asset.id, _rawPairReceipt(scope, current, ids, completed: true))) {
+      if (!await _localRepository.completeRawPairStack(
+        asset.id,
+        _rawPairReceipt(scope, current, ids, completed: true),
+        matchesPlan ? updatedPlan : null,
+      )) {
         throw StateError('Stale pair completion');
       }
     } finally {

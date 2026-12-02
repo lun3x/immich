@@ -78,16 +78,36 @@ class AssetApiRepository extends ApiRepository {
     return result;
   }
 
-  Future<StackResponse> stackWithoutMerging(String jpegId, String rawId) async {
-    return (await checkNull(
-      _stacksApi.createStack(StackCreateDto(assetIds: [jpegId, rawId], allowMerge: const Optional.present(false))),
-    )).toStack();
+  Future<StackResponse> stack(List<String> ids, {bool? allowMerge, String? requestedStackId}) async {
+    final response = await checkNull(
+      _stacksApi.createStack(
+        StackCreateDto(
+          assetIds: ids,
+          allowMerge: allowMerge == null ? const Optional.absent() : Optional.present(allowMerge),
+          requestedStackId: requestedStackId == null ? const Optional.absent() : Optional.present(requestedStackId),
+        ),
+      ),
+    );
+    return response.toStack();
   }
 
-  Future<StackResponse> stack(List<String> ids) async {
-    final responseDto = await checkNull(_stacksApi.createStack(StackCreateDto(assetIds: ids)));
-
-    return responseDto.toStack();
+  Future<StackResponse> appendStackAsset(
+    String stackId, {
+    required String assetId,
+    required String expectedPrimaryAssetId,
+    required List<String> expectedAssetIds,
+  }) async {
+    final response = await checkNull(
+      _stacksApi.appendStackAsset(
+        stackId,
+        StackAppendDto(
+          assetId: assetId,
+          expectedPrimaryAssetId: expectedPrimaryAssetId,
+          expectedAssetIds: expectedAssetIds,
+        ),
+      ),
+    );
+    return response.toStack();
   }
 
   Future<void> unStack(List<String> ids) async {
