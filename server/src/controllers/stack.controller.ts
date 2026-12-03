@@ -3,7 +3,13 @@ import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { BulkIdsDto } from 'src/dtos/asset-ids.response.dto.js';
 import type { AuthDto } from 'src/dtos/auth.dto.js';
-import { StackCreateDto, StackResponseDto, StackSearchDto, StackUpdateDto } from 'src/dtos/stack.dto.js';
+import {
+  StackAppendDto,
+  StackCreateDto,
+  StackResponseDto,
+  StackSearchDto,
+  StackUpdateDto,
+} from 'src/dtos/stack.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
 import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
 import { StackService } from 'src/services/stack.service.js';
@@ -96,6 +102,22 @@ export class StackController {
   })
   deleteStack(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<void> {
     return this.service.delete(auth, id);
+  }
+
+  @Post(':id/assets')
+  @Authenticated({ permission: Permission.StackUpdate })
+  @HttpCode(HttpStatus.OK)
+  @Endpoint({
+    summary: 'Append a stack member',
+    description: 'Add an unstacked asset as the primary when the existing cover and members match the request.',
+    history: new HistoryBuilder().added('v3.4.0'),
+  })
+  appendStackAsset(
+    @Auth() auth: AuthDto,
+    @Param() { id }: UUIDParamDto,
+    @Body() dto: StackAppendDto,
+  ): Promise<StackResponseDto> {
+    return this.service.append(auth, id, dto);
   }
 
   @Delete(':id/assets/:assetId')

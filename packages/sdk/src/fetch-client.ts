@@ -3201,12 +3201,24 @@ export type StackResponseDto = {
     primaryAssetId: string;
 };
 export type StackCreateDto = {
+    /** Allow merging existing stacks (default true) */
+    allowMerge?: boolean;
     /** Asset IDs (first becomes primary, min 2) */
     assetIds: string[];
+    /** ID to use when creating a new non-merging stack */
+    requestedStackId?: string;
 };
 export type StackUpdateDto = {
     /** Primary asset ID */
     primaryAssetId?: string;
+};
+export type StackAppendDto = {
+    /** Unstacked asset to add and make primary */
+    assetId: string;
+    /** Expected stack member IDs before the append */
+    expectedAssetIds: string[];
+    /** Expected primary asset ID before the append */
+    expectedPrimaryAssetId: string;
 };
 export type SyncAckDeleteDto = {
     /** Sync entity types to delete acks for */
@@ -7518,6 +7530,22 @@ export function updateStack({ id, stackUpdateDto }: {
         ...opts,
         method: "PUT",
         body: stackUpdateDto
+    })));
+}
+/**
+ * Append a stack member
+ */
+export function appendStackAsset({ id, stackAppendDto }: {
+    id: string;
+    stackAppendDto: StackAppendDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: StackResponseDto;
+    }>(`/stacks/${encodeURIComponent(id)}/assets`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: stackAppendDto
     })));
 }
 /**

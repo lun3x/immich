@@ -20,6 +20,29 @@ describe(StackController.name, () => {
   });
 
   describe('POST /stacks', () => {
+    it('should pass the non-merging option to stack creation', async () => {
+      const assetIds = [factory.uuid(), factory.uuid()];
+      const auth = factory.auth();
+      ctx.authenticate.mockResolvedValue(auth);
+      service.create.mockResolvedValue({ id: factory.uuid(), primaryAssetId: assetIds[0], assets: [] });
+
+      const requestedStackId = factory.uuid();
+      const { status } = await request(ctx.getHttpServer())
+        .post('/stacks')
+        .send({ assetIds, allowMerge: false, requestedStackId });
+
+      expect(status).toBe(201);
+      expect(service.create).toHaveBeenCalledWith(auth, { assetIds, allowMerge: false, requestedStackId });
+    });
+
+    it('should reject a non-boolean merge option', async () => {
+      const { status } = await request(ctx.getHttpServer())
+        .post('/stacks')
+        .send({ assetIds: [factory.uuid(), factory.uuid()], allowMerge: 'false' });
+
+      expect(status).toBe(400);
+    });
+
     it('should require at least two assets', async () => {
       const { status, body } = await request(ctx.getHttpServer())
         .post('/stacks')
@@ -42,5 +65,19 @@ describe(StackController.name, () => {
         ]),
       );
     });
+  });
+
+  it('should pass the expected members and new primary to the append operation', async () => {
+    const id = factory.uuid();
+    const [assetId, expectedPrimaryAssetId, other] = [factory.uuid(), factory.uuid(), factory.uuid()];
+    const dto = { assetId, expectedPrimaryAssetId, expectedAssetIds: [expectedPrimaryAssetId, other] };
+    const auth = factory.auth();
+    ctx.authenticate.mockResolvedValue(auth);
+    service.append.mockResolvedValue({ id, primaryAssetId: assetId, assets: [] });
+
+    const { status } = await request(ctx.getHttpServer()).post(`/stacks/${id}/assets`).send(dto);
+
+    expect(status).toBe(200);
+    expect(service.append).toHaveBeenCalledWith(auth, id, dto);
   });
 });

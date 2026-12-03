@@ -1,5 +1,4 @@
 // dart format width=80
-// ignore_for_file: unused_import
 import 'package:drift/drift.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,8 +9,6 @@ import 'package:immich_mobile/utils/migration.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'generated/schema.dart';
-import 'generated/schema_v1.dart' as v1;
-import 'generated/schema_v2.dart' as v2;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -40,6 +37,39 @@ void main() {
       });
     }
   });
+
+  test(
+    'v37 preserves the primary checksum and marks old images unknown',
+    () async {
+      final schema = await verifier.schemaAt(36);
+      schema.rawDatabase.execute(
+        "INSERT INTO local_asset_entity (id, name, type, checksum) VALUES ('old', 'old.jpg', 1, 'jpeg-hash')",
+      );
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 38);
+      final row = await db.select(db.localAssetEntity).getSingle();
+      expect(row.checksum, 'jpeg-hash');
+      expect(row.rawPairState.index, 0);
+      expect(row.rawChecksum, null);
+      await db.close();
+    },
+  );
+
+  test(
+    'v38 preserves existing RAW receipts without assuming stack ownership',
+    () async {
+      final schema = await verifier.schemaAt(37);
+      schema.rawDatabase.execute(
+        "INSERT INTO local_asset_entity (id, name, type, raw_pair_completed) VALUES ('old', 'old.jpg', 1, 1)",
+      );
+      final db = Drift(schema.newConnection());
+      await verifier.migrateAndValidate(db, 38);
+      final row = await db.select(db.localAssetEntity).getSingle();
+      expect(row.rawPairCompleted, isTrue);
+      expect(row.rawPairStack, null);
+      await db.close();
+    },
+  );
 
   group('v35 group_date backfill', () {
     Future<List<Bucket>> loadBuckets(Drift db) => TimelineRepository(

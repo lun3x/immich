@@ -19,6 +19,14 @@ export class StackSearchDto extends createZodDto({
 
 export class StackCreateDto extends createZodDto({
   assetIds: z.array(z.uuidv4()).min(2).describe('Asset IDs (first becomes primary, min 2)'),
+  allowMerge: z.boolean().optional().describe('Allow merging existing stacks (default true)'),
+  requestedStackId: z.uuidv4().optional().describe('ID to use when creating a new non-merging stack'),
+}) {}
+
+export class StackAppendDto extends createZodDto({
+  assetId: z.uuidv4().describe('Unstacked asset to add and make primary'),
+  expectedPrimaryAssetId: z.uuidv4().describe('Expected primary asset ID before the append'),
+  expectedAssetIds: z.array(z.uuidv4()).min(2).describe('Expected stack member IDs before the append'),
 }) {}
 
 export class StackUpdateDto extends createZodDto({

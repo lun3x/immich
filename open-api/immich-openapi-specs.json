@@ -15559,6 +15559,68 @@
         "x-immich-state": "Stable"
       }
     },
+    "/stacks/{id}/assets": {
+      "post": {
+        "description": "Add an unstacked asset as the primary when the existing cover and members match the request.",
+        "operationId": "appendStackAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackAppendDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Append a stack member",
+        "tags": [
+          "Stacks"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v3.4.0"
+          }
+        ],
+        "x-immich-permission": "stack.update"
+      }
+    },
     "/stacks/{id}/assets/{assetId}": {
       "delete": {
         "description": "Remove a specific asset from a stack by providing the stack ID and asset ID.",
@@ -30811,8 +30873,44 @@
         ],
         "type": "string"
       },
+      "StackAppendDto": {
+        "properties": {
+          "assetId": {
+            "description": "Unstacked asset to add and make primary",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "expectedAssetIds": {
+            "description": "Expected stack member IDs before the append",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "expectedPrimaryAssetId": {
+            "description": "Expected primary asset ID before the append",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assetId",
+          "expectedAssetIds",
+          "expectedPrimaryAssetId"
+        ],
+        "type": "object"
+      },
       "StackCreateDto": {
         "properties": {
+          "allowMerge": {
+            "description": "Allow merging existing stacks (default true)",
+            "type": "boolean"
+          },
           "assetIds": {
             "description": "Asset IDs (first becomes primary, min 2)",
             "items": {
@@ -30822,6 +30920,12 @@
             },
             "minItems": 2,
             "type": "array"
+          },
+          "requestedStackId": {
+            "description": "ID to use when creating a new non-merging stack",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
           }
         },
         "required": [
